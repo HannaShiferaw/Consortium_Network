@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consortium Network</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Verdana, sans-serif; margin: 0; background: #F1F5F9; color: #333; line-height: 1.6; }
+  header { background: #1E3A5F; color: #fff; padding: 24px 20px; text-align: center; }
+  header h1 { margin: 0; font-size: 24px; }
+  header p { margin: 6px 0 0; color: #BFDBFE; font-size: 14px; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 40px; }
+  .card { background: #fff; border-radius: 8px; padding: 20px; margin: 14px 0; border-top: 5px solid #1E3A5F; }
+  .card.green { border-top-color: #15803d; }
+  h2 { color: #1E3A5F; font-size: 18px; margin: 0 0 6px; }
+  .muted { color: #64748B; font-size: 13px; }
+  .mono { font-family: monospace; word-break: break-all; font-size: 12px; background: #F1F5F9; padding: 10px; border-radius: 4px; }
+  .ok { color: #15803d; font-weight: bold; }
+  .bad { color: #b91c1c; font-weight: bold; }
+  button { background: #1E3A5F; color: #fff; border: none; padding: 12px 20px; font-family: Verdana, sans-serif; font-size: 15px; border-radius: 6px; cursor: pointer; width: 100%; margin-top: 8px; }
+  button.green { background: #15803d; }
+  select, input[type=text] { width: 100%; padding: 10px; margin: 6px 0; font-family: Verdana, sans-serif; font-size: 15px; border: 1px solid #CBD5E1; border-radius: 6px; }
+  .msg { border: 1px solid #E2E8F0; border-radius: 6px; padding: 12px; margin: 8px 0; }
+  .msg b { color: #1E3A5F; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Consortium Network</h1>
+  <p>Exporter, ECTA and CBE — signed messages between the three nodes.</p>
+  <p id="who" class="muted" style="color:#BFDBFE"></p>
+</header>
+<main>
+  <div class="card">
+    <h2>Send a signed message</h2>
+    <p class="muted">This page talks to the node it was opened from. The message is signed with that node's private key, and the receiver checks the signature.</p>
+    <label class="muted">To</label>
+    <select id="to">
+      <option value="Exporter">Exporter</option>
+      <option value="ECTA">ECTA</option>
+      <option value="CBE">CBE</option>
+    </select>
+    <input type="text" id="data" placeholder="Write your message, for example: Coffee export application, 500 kg">
+    <button onclick="sendMsg()">Sign and send</button>
+    <p id="sendResult"></p>
+  </div>
+
+  <div class="card green">
+    <h2>Messages this node received</h2>
+    <p class="muted">Every message here was checked against the sender's public key. A changed message would show as invalid.</p>
+    <button class="green" onclick="loadMsgs()">Refresh</button>
+    <div id="msgs"><p class="muted">None yet.</p></div>
+  </div>
+
+  <div class="card">
+    <h2>The three nodes</h2>
+    <div id="nodes"><p class="muted">Loading…</p></div>
+    <p class="muted">Each node has its own key pair, saved in files, so its public key stays the same every time the program starts. That is what makes the signatures check out.</p>
+  </div>
+</main>
+<script>
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(function () { return {}; });
+  if (!r.ok) throw new Error(j.error || ('Request failed: ' + r.status));
+  return j;
+}
+async function sendMsg() {
+  const to = document.getElementById('to').value;
+  const data = document.getElementById('data').value;
+  const out = document.getElementById('sendResult');
+  out.textContent = '';
+  try {
+    const m = await api('/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: to, data: data }) });
+    out.innerHTML = '<span class="ok">' + m.id + ' sent and ' + m.status + '.</span>';
+    document.getElementById('data').value = '';
+    loadMsgs();
+  } catch (e) { out.innerHTML = '<span class="bad">' + e.message + '</span>'; }
+}
+async function loadMsgs() {
+  try {
+    const j = await api('/messages');
+    const list = j.messages || [];
+    document.getElementById('msgs').innerHTML = list.length ? list.map(function (m) {
+      return '<div class="msg"><b>' + m.id + ' · ' + m.from + ' → ' + m.to + '</b> — ' + (m.verified ? '<span class="ok">verified</span>' : '<span class="bad">invalid</span>') +
+        '<br>' + m.data + '<br><span class="muted">' + m.time + '</span></div>';
+    }).join('') : '<p class="muted">None yet.</p>';
+  } catch (e) { document.getElementById('msgs').innerHTML = '<p class="bad">' + e.message + '</p>'; }
+}
+async function loadNodes() {
+  try {
+    const j = await api('/nodes');
+    const h = await api('/health');
+    document.getElementById('who').textContent = 'You are on the ' + h.node + ' node (port ' + location.port + ').';
+    document.getElementById('nodes').innerHTML = (j.nodes || []).map(function (n) {
+      return '<p><b>' + n.name + '</b> — port ' + n.port + '<br><span class="mono">key ' + n.fingerprint + '</span></p>';
+    }).join('');
+  } catch (e) { document.getElementById('nodes').innerHTML = '<p class="bad">' + e.message + '</p>'; }
+}
+loadNodes();
+loadMsgs();
+</script>
+</body>
+</html>
